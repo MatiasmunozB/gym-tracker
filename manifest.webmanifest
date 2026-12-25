@@ -1,2 +1,2 @@
 {"name":"Gym Tracker","short_name":"Gym Tracker","lang":"es","start_url":"./","scope":"./","display":"standalone","background_color":"#0b0d12","theme_color":"#0b0d12",
-"icons":[{"src":"icono-180.png","sizes":"180x180","type":"image/png"},{"src":"icono-512.png","sizes":"512x512","type":"image/png","purpose":"any"},{"src":"icono-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]}
+"icons":[{"src":"icono-180.png","sizes":"180x180","type":"image/png"},{"src":"icono-512.png","sizes":"512x512","type":"image/png"}]}
