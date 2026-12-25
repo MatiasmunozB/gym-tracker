@@ -18,6 +18,7 @@
   <script src="conexion.js"></script>
   <script src="analisis.js"></script>
   <script src="mapa.js"></script>
+  <script src="tecnica.js"></script>
   <script defer crossorigin="anonymous" integrity="sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4" src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <style>
     :root {
@@ -165,6 +166,13 @@
 
     /* ---------- Info boxes ---------- */
     .callout { border-radius: var(--radius-sm); padding: 12px 14px; font-size: 13.5px; background: var(--surface-2); border: 1px solid var(--border); margin-bottom: 12px; }
+    .tec-fig { position: relative; aspect-ratio: 1; max-width: 360px; margin: 0 auto 12px; border-radius: var(--radius-sm); overflow: hidden; background: #0b1118; }
+    .tec-fig img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .tec-fig.dibujos { background: #fff; } .tec-fig.dibujos img { object-fit: contain; animation: tec-a 3s infinite; } .tec-fig.dibujos img + img { animation-name: tec-b; }
+    @keyframes tec-a { 0%, 42% { opacity: 1; } 50%, 92% { opacity: 0; } 100% { opacity: 1; } }
+    @keyframes tec-b { 0%, 42% { opacity: 0; } 50%, 92% { opacity: 1; } 100% { opacity: 0; } }
+    .tec-falta { display: none; position: absolute; inset: 0; place-items: center; text-align: center; padding: 24px; font-size: 14px; color: #fff; background: #0b1118; } .tec-fig.falta .tec-falta { display: grid; }
+    .tec-pasos { margin: 0 0 12px; padding-left: 22px; } .tec-pasos li { margin-bottom: 6px; }
     .callout.primary { background: var(--primary-soft); border-color: transparent; }
     .callout-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-bottom: 6px; }
     .kv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -417,6 +425,7 @@
           <button class="btn btn-ghost btn-xs" data-act="cat-del" style="color:var(--danger)">🗑 Eliminar</button>
         </div>
 
+        <button class="btn btn-secondary btn-sm btn-block hidden" id="btn-tecnica" data-act="tecnica" style="margin-bottom:12px">🎬 Ver técnica</button>
         <div id="target-box"></div>
         <div id="last-box"></div>
 
@@ -1053,7 +1062,7 @@ document.addEventListener('click', e => {
     'set-del': () => quitarSerie(+d.i),
     'set-done': () => marcarSerie(+d.i),
     'mode': () => setModo(d.mode),
-    'analisis': () => abrirAnalisis(d.name),
+    'analisis': () => abrirAnalisis(d.name), 'tecnica': () => abrirTecnica(d.name),
     'ver-grafico': () => { closeSheet(); go('progreso'); $('st-ej').value = d.name; renderGraficoEjercicio(); $('st-ej').scrollIntoView({ behavior: 'smooth', block: 'center' }); },
     'usar-peso': usarSugerido,
     'rir-sel': () => { S.rirSel = +d.i; renderRir(); }, 'rir-val': () => ponerRir(+d.v),
@@ -1290,6 +1299,7 @@ function limpiarFormulario(todo) {
 
 function renderUltimo() {
   const box = $('last-box'); const ej = $('ejercicio').value;
+  $('btn-tecnica').classList.toggle('hidden', !conTecnica(ej)); $('btn-tecnica').dataset.name = ej;
   S.ultimo = ej ? ultimoDe(ej, idsExcluidos()) : null;
   renderPesoHint();
   if (S.modo === 'series') prepararSets();
@@ -1440,6 +1450,14 @@ function renderAlertas() {
       return l.length ? `<details class="grupo" data-k="${k}" ${abiertos.includes(k) ? 'open' : ''}><summary>${E[k].icono} ${esc(E[k].nombre)} <span class="muted">(${l.length})</span></summary><div class="list">${l.map(item).join('')}</div></details>` : '';
     }).join('');
 }
+/* ---------- Técnica (pagina/tecnica.js) ---------- */
+const conTecnica = ej => !!(window.GymTecnica && ej && GymTecnica.tiene(ej));
+/** Muestra cómo se hace el ejercicio. No toca lo que estés registrando. */
+function abrirTecnica(ej) {
+  if (!conTecnica(ej)) return;
+  openSheet(sheetHead(ej) + GymTecnica.html(ej));
+  $('sheet-body').querySelectorAll('.tec-fig img').forEach(i => { i.onerror = () => i.parentNode.classList.add('falta'); if (i.complete && !i.naturalWidth) i.onerror(); });
+}
 /** Ficha de un ejercicio: estado, sesiones y ajustes. */
 function abrirAnalisis(ej) {
   const e = GA.estado(todosRegistros(), ej, hoyStr(), opA()), reg = todosRegistros().find(r => r.ejercicio === ej), m = GA.musculosDe(ej, reg && reg.musculo, S.ajustes);
@@ -1452,7 +1470,7 @@ function abrirAnalisis(ej) {
     <div class="hint" style="margin-bottom:12px">🏅 marca nueva. La fuerza estimada promedia tus 3 primeras series de trabajo; el volumen mide cuánto trabajaste.</div>
     <div class="item" style="margin-bottom:8px"><div class="item-main"><div class="item-title">Músculos</div><div class="item-meta">${m.p.length ? esc(m.p.join(', ')) : 'Por clasificar'}${m.s.length ? ' · ayudan: ' + esc(m.s.join(', ')) : ''}</div></div><button class="btn btn-secondary btn-xs" data-act="clasificar" data-name="${esc(ej)}">Cambiar</button></div>
     <div class="item"><div class="item-main"><div class="item-title">Salto de peso</div><div class="item-meta">${salto ? nf(+salto.valor, 2) + ' kg (elegido por ti)' : 'Automático, según los pesos que has usado'}</div></div><button class="btn btn-secondary btn-xs" data-act="salto" data-name="${esc(ej)}">Cambiar</button></div>
-    <div class="sheet-foot"><button class="btn btn-primary" data-act="ver-grafico" data-name="${esc(ej)}">Ver gráfico</button></div>`);
+    <div class="sheet-foot">${conTecnica(ej) ? `<button class="btn btn-secondary" data-act="tecnica" data-name="${esc(ej)}">🎬 Técnica</button>` : ''}<button class="btn btn-primary" data-act="ver-grafico" data-name="${esc(ej)}">Ver gráfico</button></div>`);
 }
 function cambiarSalto(ej) {
   const s = (S.ajustes || []).find(a => a.tipo === 'Salto de peso' && a.ref === ej);
@@ -1908,6 +1926,7 @@ function renderRutinas() {
       </div>
       <div class="btn-group" style="margin-top:12px">
         <button class="btn btn-primary btn-sm" style="flex:1" data-act="rut-start" data-i="${i}">▶ Iniciar</button>
+        ${conTecnica(e.ejercicio) ? `<button class="btn btn-secondary btn-sm" data-act="tecnica" data-name="${esc(e.ejercicio)}">🎬 Técnica</button>` : ''}
         <button class="btn btn-secondary btn-sm btn-icon" data-act="rut-edit" data-i="${i}" aria-label="Editar">✎</button>
         <button class="btn btn-secondary btn-sm btn-icon" data-act="rut-del" data-i="${i}" aria-label="Borrar" style="color:var(--danger)">🗑</button>
       </div></div>`;
