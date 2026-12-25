@@ -42,9 +42,16 @@
   }
   const filaNueva = l => l.reduce((m, r) => Math.max(m, r.fila || 0), 1) + 1;
   const porFecha = l => l.sort((a, b) => (orden(a.fecha) - orden(b.fecha)) || ((a.fila || 0) - (b.fila || 0)));
+  const nReps = s => String(s || '').split(/[\s,;\/-]+/).map(parseFloat).filter(n => !isNaN(n)).length;
+  /** RIR real, un valor por serie. Mismas reglas que rirTexto() de Código.gs. */
+  const rirTexto = (rir, reps) => {
+    if (rir === null || rir === undefined || String(rir).trim() === '') return '';
+    const l = String(rir).split(',').map(x => (/^(\d|10)$/.test(x.trim()) ? x.trim() : '-'));
+    return l.length === nReps(reps) && l.some(x => x !== '-') ? l.join(', ') : '';
+  };
   const campos = x => ({
     musculo: String(x.musculo || ''), ejercicio: String(x.ejercicio || ''), series: Number(x.series) || 0,
-    reps: String(x.reps || ''), peso: String(x.peso || ''), notas: String(x.notas || '').trim()
+    reps: String(x.reps || ''), peso: String(x.peso || ''), notas: String(x.notas || '').trim(), rir: rirTexto(x.rir, x.reps)
   });
   function agregarFuerza(d, fecha, x) {
     const regs = planos(d);
@@ -86,6 +93,20 @@
     if (['peso', 'grasa', 'cintura', 'pecho', 'brazo', 'cadera', 'muslo'].every(k => r[k] === null)) throw new Error('Ingresa al menos el peso, el % de grasa o una medida.');
     return r;
   }
+  function revisarAjuste(x) {
+    const t = (k, max) => String((x || {})[k] || '').trim().slice(0, max), a = { tipo: t('tipo', 40), ref: t('ref', 120), valor: t('valor', 300) }, f = /^\d{2}\/\d{2}\/\d{4}$/;
+    if (!['Descarga', 'Descarga pospuesta', 'Salto de peso', 'Músculos'].includes(a.tipo)) throw new Error('Ajuste no válido.');
+    if (a.tipo !== 'Descarga pospuesta' && !a.ref) throw new Error('Ajuste incompleto.');
+    if (!a.valor) return a;
+    if (a.tipo === 'Descarga' && !(f.test(a.ref) && f.test(a.valor))) throw new Error('Fecha no válida.');
+    if (a.tipo === 'Descarga pospuesta' && !f.test(a.valor)) throw new Error('Fecha no válida.');
+    if (a.tipo === 'Salto de peso') {
+      const n = parseFloat(a.valor.replace(',', '.'));
+      if (!(n > 0 && n <= 50)) throw new Error('Salto de peso fuera de rango (hasta 50 kg).');
+      a.valor = String(Math.round(n * 100) / 100);
+    }
+    return a;
+  }
   const verMediciones = d => { d.mediciones = porFecha(d.mediciones.filter(m => m.peso !== null || m.grasa !== null || m.cintura !== null)); return d.mediciones; };
 
   const itemsRutina = d => Object.values(d.rutinas).reduce((a, r) => a.concat(...Object.values(r.dias)), []).sort((a, b) => a.filaOriginal - b.filaOriginal);
@@ -117,7 +138,7 @@
     agregarRegistroAFecha(d, [fecha, x]) { agregarFuerza(d, fecha, x); return d.historial; },
     actualizarRegistroHistorial(d, [id, x]) {
       const regs = planos(d), r = regs.find(q => q.id === id); if (!r) throw new Error(NO_ESTA);
-      Object.assign(r, campos(x), { fecha: x.fecha || r.fecha });
+      Object.assign(r, campos(Object.assign({}, x, { rir: x.rir === undefined ? r.rir : x.rir })), { fecha: x.fecha || r.fecha });
       return (d.historial = agrupar(regs));
     },
     eliminarRegistroHistorial(d, [id]) {
@@ -150,6 +171,11 @@
       return (d.perfil = { altura: rango(x.altura, 100, 230, 'Altura'), sexo: s === 'M' || s === 'F' ? s : '', anioNac: rango(x.anioNac, a - 100, a - 10, 'Año de nacimiento'),
         metaPeso: rango(x.metaPeso, 30, 250, 'Meta de peso'), metaGrasa: rango(x.metaGrasa, 3, 60, 'Meta de grasa'), metaCintura: rango(x.metaCintura, 40, 200, 'Meta de cintura') });
     },
+    guardarAjuste(d, [x]) {
+      const a = revisarAjuste(x), l = (d.ajustes || []).slice(), i = l.findIndex(q => q.tipo === a.tipo && q.ref === a.ref);
+      if (!a.valor) { if (i >= 0) l.splice(i, 1); } else if (i >= 0) l[i] = a; else l.push(a);
+      return (d.ajustes = l);
+    },
     agregarNuevoEjercicio(d, [m, n]) {
       n = String(n || '').trim(); if (!m || !n) throw new Error('Falta músculo o nombre.');
       const l = d.catalogo[m] || (d.catalogo[m] = []); if (!l.includes(n)) l.push(n);
@@ -159,7 +185,7 @@
       nuevo = String(nuevo || '').trim(); if (!nuevo) throw new Error('Nombre vacío.');
       const l = d.catalogo[m] || [], i = l.indexOf(viejo);
       if (i >= 0) d.catalogo[m] = l.map((x, k) => (k === i ? nuevo : x)).filter((x, k, t) => t.indexOf(x) === k);
-      if (propagar) { planos(d).concat(itemsRutina(d)).forEach(r => { if (r.ejercicio === viejo) r.ejercicio = nuevo; }); }
+      if (propagar) { planos(d).concat(itemsRutina(d)).forEach(r => { if (r.ejercicio === viejo) r.ejercicio = nuevo; }); (d.ajustes || []).forEach(a => { if (a.ref === viejo) a.ref = nuevo; }); }
       return { catalogo: d.catalogo, rutinas: d.rutinas, historial: d.historial };
     },
     eliminarEjercicio(d, [m, e]) {
@@ -186,7 +212,7 @@
     eliminarDiaCompleto: [1, 0, a => 'Borrar el día ' + a[0]], cambiarFechaEntrenamiento: [2, 0, a => `Mover el ${a[0]} al ${a[1]}`],
     guardarCardio: [1, 0, a => 'Cardio: ' + a[0].tipo, 0], actualizarCardio: [2, 0, a => 'Edición de cardio: ' + a[1].tipo], eliminarCardio: [1, 0, () => 'Borrar un cardio'],
     guardarMedicion: [1, 0, a => 'Medición del ' + a[0].fecha, 0], actualizarMedicion: [2, 0, a => 'Edición de medición del ' + a[1].fecha], eliminarMedicion: [1, 0, () => 'Borrar una medición'],
-    guardarPerfilCuerpo: [1, 0, () => 'Datos y metas'], agregarNuevoEjercicio: [2, 1, a => 'Ejercicio nuevo: ' + a[1]], editarEjercicio: [4, 1, a => 'Renombrar: ' + a[2]],
+    guardarPerfilCuerpo: [1, 0, () => 'Datos y metas'], guardarAjuste: [1, 0, a => a[0].tipo + (a[0].ref ? ': ' + a[0].ref : '')], agregarNuevoEjercicio: [2, 1, a => 'Ejercicio nuevo: ' + a[1]], editarEjercicio: [4, 1, a => 'Renombrar: ' + a[2]],
     eliminarEjercicio: [2, 1, a => 'Quitar del catálogo: ' + a[1]], guardarEjercicioEnRutina: [1, 0, a => 'Rutina: ' + a[0].ejercicio],
     actualizarEjercicioRutina: [3, 0, a => 'Edición de rutina: ' + a[2].ejercicio], eliminarEjercicioDeRutina: [2, 0, a => 'Quitar de la rutina: ' + a[1].ejercicio],
     eliminarRutina: [1, 0, a => 'Borrar rutina: ' + a[0]], finalizarEntrenamiento: [2, 0, () => 'Evento de Calendar']
@@ -294,11 +320,12 @@
 
   /* ---------- Datos nuevos en pantalla, sin interrumpir lo que se está escribiendo ---------- */
   const firma = o => JSON.stringify(o, (k, v) => (k === 'fila' || k === 'filaOriginal' ? undefined : v));
-  const PARTES = ['catalogo', 'rutinas', 'historial', 'cardio', 'mediciones', 'perfil'];
+  const PARTES = ['catalogo', 'rutinas', 'historial', 'cardio', 'mediciones', 'perfil', 'ajustes'];
   let porPintar = false;
   function refrescar() {
     if (typeof S === 'undefined' || !S.usuario || norm(S.usuario) !== norm(activo) || !$('loading').classList.contains('hide')) return;
     const d = vista(activo); if (!d) return;
+    if (!d.ajustes) d.ajustes = [];
     const cambio = PARTES.some(p => firma(S[p]) !== firma(d[p]));
     PARTES.forEach(p => { S[p] = d[p]; });
     if (cambio) { porPintar = true; pintar(); }
@@ -339,7 +366,7 @@
       try { const j = await pedir({ pide: 'estadoIA', usuario: args[0] }, 60000); escribir(k, j.datos); return j.datos; } catch (e) { const g = leer(k, null); if (g && e.red) return g; throw e; }
     }
     if (fn === 'consultarIA') {
-      try { if (cola().some(o => !o.error)) await sincronizar(); return (await pedir({ pide: 'consultarIA', tipo: args[0], pregunta: args[1], usuario: args[2] }, 180000)).datos; }
+      try { if (cola().some(o => !o.error)) await sincronizar(); return (await pedir({ pide: 'consultarIA', tipo: args[0], pregunta: args[1], resumen: args[2], usuario: args[3] }, 180000)).datos; }
       catch (e) { throw e.red ? new Error('El Coach IA necesita internet. Revisa tu conexión e inténtalo otra vez.') : e; }
     }
     if (DEF[fn]) return encolar(fn, args);

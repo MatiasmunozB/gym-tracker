@@ -1,6 +1,6 @@
 // Guarda la app en el teléfono para que abra al instante y sin internet. Los datos no pasan por aquí.
-const VERSION = 'gym-b33c88e2bf';
-const PROPIOS = ['./', 'conexion.js', 'config.js', 'icono-180.png', 'icono-512.png', 'manifest.webmanifest'];
+const VERSION = 'gym-e92fa7b174';
+const PROPIOS = ['./', 'conexion.js', 'analisis.js', 'mapa.js', 'config.js', 'icono-180.png', 'icono-512.png', 'manifest.webmanifest'];
 const EXTERNOS = ['https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js', 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap'];
 const HOSTS = ['cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 self.addEventListener('install', e => e.waitUntil((async () => {
