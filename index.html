@@ -1394,9 +1394,11 @@ const seriesEnForm = () => (S.modo === 'series' ? S.sets.length : parseReps($('r
 function renderRir() {
   const n = $('ejercicio').value ? Math.min(12, seriesEnForm()) : 0, box = $('rir-box');
   S.rir.length = Math.min(S.rir.length, n);
+  const antes = S.rir.length;
   if (!n) { box.innerHTML = ''; return; }
   for (let i = 0; i < n; i++) if (S.rir[i] === undefined) S.rir[i] = null;
-  if (S.rirSel >= n || S.rirSel < 0) S.rirSel = Math.max(0, S.rir.indexOf(null));
+  // Al aparecer una serie nueva se elige la primera sin RIR, para no pisar una ya anotada
+  if ((n > antes && S.rir.includes(null)) || S.rirSel >= n || S.rirSel < 0) S.rirSel = Math.max(0, S.rir.indexOf(null));
   box.innerHTML = `<div class="label">RIR real <span class="muted" style="font-weight:500">· opcional · ¿cuántas reps más podías?</span></div>
     <div class="rir-fila">${S.rir.map((v, i) => `<button class="rir-slot ${i === S.rirSel ? 'on' : ''}" data-act="rir-sel" data-i="${i}" aria-label="RIR de la serie ${i + 1}"><small>S${i + 1}</small>${v === null ? '–' : v === 4 ? '4+' : v}</button>`).join('')}</div>
     <div class="rir-fila">${[0, 1, 2, 3, 4].map(v => `<button class="chip" data-act="rir-val" data-v="${v}">${v === 4 ? '4+' : v}</button>`).join('')}</div>`;
